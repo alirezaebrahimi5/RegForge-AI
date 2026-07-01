@@ -1,0 +1,75 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: regforge
+      POSTGRES_PASSWORD: regforge
+      POSTGRES_DB: regforge
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U regforge -d regforge"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build: ./backend
+    environment:
+      REGFORGE_DATABASE_URL: postgresql+asyncpg://regforge:regforge@db:5432/regforge
+      REGFORGE_CORS_ORIGINS: http://localhost:3000,http://localhost:8888
+      REGFORGE_ENVIRONMENT: development
+      REGFORGE_AUTO_CREATE_TABLES: "false"
+      REGFORGE_SECRET_KEY: ${REGFORGE_SECRET_KEY:-change-me-to-a-long-random-secret}
+      REGFORGE_GEMINI_API_KEY: ${REGFORGE_GEMINI_API_KEY:-}
+      REGFORGE_PUBLIC_BASE_URL: http://localhost:8000
+      REGFORGE_FRONTEND_BASE_URL: http://localhost:3000
+      REGFORGE_LOG_LEVEL: INFO
+      REGFORGE_SEED_DEV_ACCOUNTS: "true"
+      REGFORGE_DEV_ADMIN_EMAIL: admin@regforge.example
+      REGFORGE_DEV_ADMIN_PASSWORD: admin12345
+      REGFORGE_DEV_MOCK_USER_EMAIL: user@regforge.example
+      REGFORGE_DEV_MOCK_USER_PASSWORD: user12345
+      REGFORGE_PLATFORM_ADMIN_EMAILS: admin@regforge.example
+      REGFORGE_SEED_DEMO_ACCOUNT: "true"
+      REGFORGE_DEMO_EMAIL: demo@regforge.example
+      REGFORGE_DEMO_PASSWORD: demo12345
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build: ./frontend
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000/api
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+  # Browse container logs at http://localhost:8888
+  dozzle:
+    image: amir20/dozzle:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - "8888:8080"
+    depends_on:
+      - api
+      - web
+
+  # Postgres UI at http://localhost:8080 (System: PostgreSQL, Server: db, User: regforge)
+  adminer:
+    image: adminer:4
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
